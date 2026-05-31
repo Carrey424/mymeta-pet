@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -12,9 +11,13 @@ import {
   Coffee,
   Dumbbell,
   Gamepad2,
+  Gift,
   HeartPulse,
   Moon,
   Plus,
+  ShieldAlert,
+  Timer,
+  TimerReset,
   RefreshCcw,
   Sparkles,
   Star,
@@ -22,14 +25,8 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
-import "./index.css";
 
-const STORAGE_KEY = "meta_workspace_v0_2";
-
-function makeId() {
-  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
+const STORAGE_KEY = "meta_workspace_v0_1";
 
 const defaultState = {
   profile: {
@@ -54,7 +51,7 @@ const defaultState = {
   },
   tasks: [
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       title: "明天上午 10 点发 HR 跟进消息",
       domain: "工作/金融",
       importance: 5,
@@ -66,7 +63,7 @@ const defaultState = {
       aiHelp: true,
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       title: "跑莓塔生活执行 Agent 7 天",
       domain: "AI/Agent",
       importance: 5,
@@ -78,7 +75,7 @@ const defaultState = {
       aiHelp: true,
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       title: "每日肩颈背部恢复训练",
       domain: "身体恢复",
       importance: 4,
@@ -90,7 +87,7 @@ const defaultState = {
       aiHelp: false,
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       title: "建立金融学习基础清单",
       domain: "工作/金融",
       importance: 5,
@@ -102,7 +99,7 @@ const defaultState = {
       aiHelp: true,
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       title: "写 3 个视频标题，给自媒体保温",
       domain: "自媒体",
       importance: 3,
@@ -116,7 +113,7 @@ const defaultState = {
   ],
   projects: [
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       name: "工作入职 / 金融学习",
       priority: 1,
       stage: "入职前准备",
@@ -126,7 +123,7 @@ const defaultState = {
       asset: "入职材料清单、金融知识地图、客户沟通话术库",
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       name: "身体恢复",
       priority: 2,
       stage: "基础恢复",
@@ -136,19 +133,19 @@ const defaultState = {
       asset: "睡眠/身体记录表、恢复动作库",
     },
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       name: "AI 学习 / Agent",
       priority: 3,
       stage: "系统搭建",
       goal: "把 GPT 从聊天工具升级成个人生活/工作执行系统",
-      next: "测试莓塔 Workspace v0.2",
+      next: "测试莓塔 Workspace v0.1",
       risk: "追求太复杂，开坑过大导致放弃",
       asset: "莓塔系统、任务池、Workspace 控制台",
     },
   ],
   bodyLogs: [
     {
-      id: makeId(),
+      id: crypto.randomUUID(),
       date: new Date().toISOString().slice(0, 10),
       sleep: "2:00 - 9:00",
       sleepQuality: 5,
@@ -310,7 +307,7 @@ function MetaBubble() {
   );
 }
 
-function MetaWorkspace() {
+export default function MetaWorkspace() {
   const [state, setState] = useState(loadState);
   const [tab, setTab] = useState("today");
   const [newTask, setNewTask] = useState({
@@ -324,10 +321,21 @@ function MetaWorkspace() {
     next: "",
     aiHelp: true,
   });
+  const [timerSeconds, setTimerSeconds] = useState(25 * 60);
+  const [timerActive, setTimerActive] = useState(false);
+  const [rescueMode, setRescueMode] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  useEffect(() => {
+    if (!timerActive || timerSeconds <= 0) return;
+    const id = setInterval(() => {
+      setTimerSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerActive, timerSeconds]);
 
   const activeTasks = useMemo(() => state.tasks.filter((t) => t.status !== "完成"), [state.tasks]);
   const completedTasks = useMemo(() => state.tasks.filter((t) => t.status === "完成"), [state.tasks]);
@@ -340,11 +348,57 @@ function MetaWorkspace() {
     setState((s) => ({ ...s, today: { ...s.today, [key]: value } }));
   }
 
+  function updateTodayNumber(key, value) {
+    const parsed = Number(value);
+    setState((s) => ({
+      ...s,
+      today: {
+        ...s.today,
+        [key]: Number.isNaN(parsed) ? 0 : parsed,
+      },
+    }));
+  }
+
+  function saveTodaySnapshot() {
+    setState((s) => {
+      const todayLog = {
+        id: crypto.randomUUID(),
+        date: s.today.date,
+        sleep: s.today.sleep,
+        sleepQuality: s.today.sleepQuality,
+        battery: s.today.hp,
+        allergy: "未记录",
+        reflux: "未记录",
+        neckBack: s.today.bodyNote,
+        movement: "待完成",
+        note: s.today.mood,
+      };
+
+      const existingIndex = s.bodyLogs.findIndex((log) => log.date === s.today.date);
+      const nextLogs = [...s.bodyLogs];
+
+      if (existingIndex >= 0) {
+        nextLogs[existingIndex] = {
+          ...nextLogs[existingIndex],
+          sleep: todayLog.sleep,
+          sleepQuality: todayLog.sleepQuality,
+          battery: todayLog.battery,
+          neckBack: todayLog.neckBack,
+          note: todayLog.note,
+        };
+      } else {
+        nextLogs.unshift(todayLog);
+      }
+
+      return { ...s, bodyLogs: nextLogs };
+    });
+  }
+
   function addTask() {
     if (!newTask.title.trim()) return;
     setState((s) => ({
       ...s,
-      tasks: [{ ...newTask, id: makeId() }, ...s.tasks],
+      tasks: [{ ...newTask, id: crypto.randomUUID() }, ...s.tasks],
     }));
     setNewTask({
       title: "",
@@ -375,6 +429,50 @@ function MetaWorkspace() {
     setState(defaultState);
   }
 
+  function formatTimer(seconds) {
+    const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+    const rest = (seconds % 60).toString().padStart(2, "0");
+    return `${minutes}:${rest}`;
+  }
+
+  function startTimer(minutes) {
+    setTimerSeconds(minutes * 60);
+    setTimerActive(true);
+  }
+
+  function stopTimer() {
+    setTimerActive(false);
+  }
+
+  function resetTimer() {
+    setTimerActive(false);
+    setTimerSeconds(25 * 60);
+  }
+
+  function triggerRescueMode() {
+    setRescueMode(true);
+    setTimerSeconds(5 * 60);
+    setTimerActive(false);
+    setState((s) => ({
+      ...s,
+      today: {
+        ...s.today,
+        firstAction: "逃避救援版：只做 1 分钟。打开相关页面/文件，写下今天主线的第一行，不要求继续。",
+        restBoundary: "完成 1 分钟救援动作后，允许休息 15 分钟；休息结束后再决定是否做 5 分钟版。",
+      },
+    }));
+  }
+
+  function completeMinimumVersion() {
+    setState((s) => ({
+      ...s,
+      today: {
+        ...s.today,
+        exp: Number(s.today.exp || 0) + 30,
+      },
+    }));
+  }
+
   const nav = [
     ["today", "今日面板", Target],
     ["tasks", "任务池", CheckCircle2],
@@ -397,7 +495,7 @@ function MetaWorkspace() {
               <span className="rounded-full bg-pink-50 px-3 py-1 text-sm font-semibold text-pink-600 ring-1 ring-pink-100">{state.profile.mode}</span>
             </div>
             <h1 className="text-2xl font-black tracking-tight text-slate-900 md:text-3xl">
-              {state.profile.assistantName} Workspace v0.2
+              {state.profile.assistantName} Workspace v0.3
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-500">
               主人，这里是你的莓塔控制台：先完成最低版本，再解锁安逸奖励。ฅ՞•ﻌ•՞ฅ
@@ -429,6 +527,94 @@ function MetaWorkspace() {
               <StatCard icon={Star} label="今日 EXP" value={expToday} hint="完成任务会自动增加演示 EXP" accent="violet" />
               <StatCard icon={Moon} label="睡眠" value={state.today.sleep} hint={`质量 ${state.today.sleepQuality}/10`} accent="mint" />
             </div>
+
+            <Section
+              title="今日状态录入"
+              right={<Button variant="ghost" icon={CalendarCheck} onClick={saveTodaySnapshot}>保存到身体记录</Button>}
+            >
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">日期</label>
+                  <Input type="date" value={state.today.date} onChange={(v) => updateToday("date", v)} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">睡眠时间</label>
+                  <Input value={state.today.sleep} onChange={(v) => updateToday("sleep", v)} placeholder="例如：2:00 - 9:00" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">睡眠质量 1-10</label>
+                  <Input type="number" value={state.today.sleepQuality} onChange={(v) => updateTodayNumber("sleepQuality", v)} placeholder="5" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">HP 身体值 0-100</label>
+                  <Input type="number" value={state.today.hp} onChange={(v) => updateTodayNumber("hp", v)} placeholder="75" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">MP 精力值 0-100</label>
+                  <Input type="number" value={state.today.mp} onChange={(v) => updateTodayNumber("mp", v)} placeholder="65" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold">今日 EXP 基础值</label>
+                  <Input type="number" value={state.today.exp} onChange={(v) => updateTodayNumber("exp", v)} placeholder="0" />
+                </div>
+                <div className="space-y-2 md:col-span-1">
+                  <label className="text-sm font-semibold">情绪关键词</label>
+                  <Input value={state.today.mood} onChange={(v) => updateToday("mood", v)} placeholder="平静 / 迷茫" />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <label className="text-sm font-semibold">身体不适 / 备注</label>
+                  <Input value={state.today.bodyNote} onChange={(v) => updateToday("bodyNote", v)} placeholder="肩颈背部不适，小小疲惫" />
+                </div>
+              </div>
+              <div className="mt-4 rounded-[1.75rem] bg-gradient-to-br from-pink-50 via-white to-sky-50 p-4 text-sm text-slate-600 ring-1 ring-pink-100">
+                主人每天先填这里，顶部 HP / MP / 睡眠卡片会同步更新。点“保存到身体记录”后，会在身体记录页生成或更新当天记录。
+              </div>
+            </Section>
+
+            <Section
+              title="执行启动台"
+              right={<Pill tone={rescueMode ? "violet" : "blue"}>{rescueMode ? "逃避救援中" : "正常推进"}</Pill>}
+            >
+              <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr_1fr]">
+                <div className="rounded-[1.75rem] bg-gradient-to-br from-slate-900 via-slate-800 to-pink-950 p-5 text-white shadow-lg">
+                  <div className="mb-2 flex items-center gap-2 text-sm text-pink-100">
+                    <Timer className="h-4 w-4" />
+                    25 分钟启动计时器
+                  </div>
+                  <div className="text-5xl font-black tracking-tight">{formatTimer(timerSeconds)}</div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button onClick={() => startTimer(25)}>开始 25 分钟</Button>
+                    <Button variant="ghost" onClick={() => startTimer(5)}>5 分钟救援</Button>
+                    <Button variant="ghost" icon={TimerReset} onClick={resetTimer}>重置</Button>
+                    {timerActive && <Button variant="danger" onClick={stopTimer}>暂停</Button>}
+                  </div>
+                  <p className="mt-4 text-sm text-pink-100/80">主人不需要燃起来，只需要先进入执行状态。</p>
+                </div>
+
+                <div className="rounded-[1.75rem] bg-gradient-to-br from-white via-pink-50 to-sky-50 p-5 ring-1 ring-pink-100">
+                  <div className="mb-2 flex items-center gap-2 font-bold text-pink-600">
+                    <ShieldAlert className="h-5 w-5" />
+                    逃避救援按钮
+                  </div>
+                  <p className="text-sm leading-relaxed text-slate-600">刷抖音、睡觉、打游戏上头时，点这里。莓塔会把任务降级成 1 分钟，不审判，先抢回控制权。</p>
+                  <div className="mt-4">
+                    <Button variant="primary" onClick={triggerRescueMode}>我在逃避，救我一下</Button>
+                  </div>
+                </div>
+
+                <div className="rounded-[1.75rem] bg-gradient-to-br from-white via-violet-50 to-pink-50 p-5 ring-1 ring-violet-100">
+                  <div className="mb-2 flex items-center gap-2 font-bold text-violet-600">
+                    <Gift className="h-5 w-5" />
+                    今日奖励解锁
+                  </div>
+                  <p className="text-sm leading-relaxed text-slate-600">完成最低版本后，今日 EXP +30，并解锁一轮合法安逸。</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="ghost" onClick={completeMinimumVersion}>完成最低版本 +30 EXP</Button>
+                  </div>
+                  <div className="mt-3 text-xs text-slate-400">奖励建议：游戏一局 / 刷视频 30 分钟 / 咖啡休息 / 出门走走。</div>
+                </div>
+              </div>
+            </Section>
 
             <Section
               title="今日面板"
@@ -640,5 +826,3 @@ function MetaWorkspace() {
     </div>
   );
 }
-
-createRoot(document.getElementById("root")).render(<MetaWorkspace />);
